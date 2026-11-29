@@ -5,3 +5,5 @@ key.env
 data/
 node_modules/
 *.log
+
+.runtime/
