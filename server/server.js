@@ -268,11 +268,10 @@ app.post('/api/voices/:id/status', wrap(async (req, res) => {
   res.json(voiceOut(db.prepare("SELECT * FROM voices WHERE voice_id=? AND kind='private'").get(v.voice_id)));
 }));
 
-// Cloned voices only: removed from HeyGen first, then from the local cache (nothing local changes if HeyGen refuses).
+// Your own cloned / designed voices: removed from HeyGen first, then from the local cache (nothing local changes if HeyGen refuses).
 app.delete('/api/voices/:id', wrap(async (req, res) => {
   const r = db.prepare("SELECT * FROM voices WHERE voice_id = ? AND kind = 'private'").get(req.params.id);
-  if (!r) throw fail(404, 'That cloned voice is not in your private list — refresh the list and try again.');
-  if (voiceOut(r).mode === 'design') throw fail(400, 'Only cloned voices can be deleted here.');
+  if (!r) throw fail(404, 'That voice is not in your private list — refresh the list and try again.');
   await H.deleteVoice(requireKey(), r.voice_id);
   db.prepare("DELETE FROM voices WHERE voice_id = ? AND kind = 'private'").run(r.voice_id);
   res.json({ ok: true });

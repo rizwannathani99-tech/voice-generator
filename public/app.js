@@ -215,13 +215,13 @@ function voiceCard(v, { extra = '', sel = false, defBtn = false, delBtn = false 
     <div class="row"><button class="btn sm" data-act="use">Use in Studio</button><button class="btn sm ghost" data-act="save">Save profile</button>${raw(defBtn ? '<button class="btn sm ghost" data-act="default">Save as default</button>' : '')}${raw(delBtn ? '<button class="btn sm danger" data-act="del">Delete</button>' : '')}</div>
     <div class="mini" style="margin-top:8px">ID: ${v.voice_id}</div></div>`.s;
 }
-async function deleteClone(v, btn, onDeleted) {
-  if (!sure(`Delete cloned voice "${v.name || v.voice_id}" permanently?\n\nIt is also deleted from your HeyGen account and cannot be undone.`)) return;
+async function deleteVoice(v, btn, onDeleted) {
+  if (!sure(`Delete voice "${v.name || v.voice_id}" permanently?\n\nIt is also deleted from your HeyGen account and cannot be undone.`)) return;
   btn.disabled = true;
   try { await del(`/voices/${encodeURIComponent(v.voice_id)}`); }
   catch (e) { toast(e.message, true); btn.disabled = false; return; }
   if (S.voice && S.voice.voice_id === v.voice_id) setVoice(null);
-  toast('Cloned voice deleted');
+  toast('Voice deleted');
   try { await onDeleted(); } catch (e) { toast(e.message, true); }
 }
 function bindCards(root, list, onDeleted) {
@@ -230,7 +230,7 @@ function bindCards(root, list, onDeleted) {
     const v = list.find((x) => x.voice_id === el.dataset.id); if (!v) return;
     const u = $('[data-act=use]', el), s = $('[data-act=save]', el), d = $('[data-act=default]', el);
     if (u) u.onclick = () => useInStudio(v); if (s) s.onclick = () => saveProfile(v, false); if (d) d.onclick = () => saveProfile(v, true);
-    const x = $('[data-act=del]', el); if (x) x.onclick = () => deleteClone(v, x, onDeleted);
+    const x = $('[data-act=del]', el); if (x) x.onclick = () => deleteVoice(v, x, onDeleted);
   });
 }
 
@@ -665,7 +665,7 @@ PAGE.voices = async (c) => {
     const [profiles, priv] = await Promise.all([get('/profiles'), get('/voices?kind=private&pageSize=100')]); S.profiles = profiles;
     c.innerHTML = head('My Voices', 'Saved profiles and your cloned / designed voices.') + `<h2>Saved voice profiles</h2><div class="card">${profiles.length ? `<div class="table-wrap"><table><tr><th>Name</th><th>Voice</th><th>Language</th><th></th></tr>${profiles.map((p) => `<tr><td><b>${esc(p.name)}</b> ${p.is_default ? '<span class="badge ACTIVE">default</span>' : ''}</td><td>${esc(p.voice_name || '')}<div class="mini">${esc(p.voice_id)}</div></td><td>${esc(p.language || '—')}</td><td><div class="row"><button class="btn sm" data-a="use" data-id="${p.id}">Use</button>${p.is_default ? '' : `<button class="btn sm ghost" data-a="def" data-id="${p.id}">Set default</button>`}<button class="btn sm ghost" data-a="ren" data-id="${p.id}">Rename</button><button class="btn sm danger" data-a="del" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}</table></div>` : '<span class="mini">No saved profiles yet — use "Save profile" on any voice in the Voice Library or Voice Design.</span>'}</div>
     <div class="row sp"><h2>Cloned &amp; designed voices</h2><button class="btn ghost sm" id="rp">↻ Refresh private list</button></div><div id="pmsg"></div>
-    ${priv.items.length ? `<div class="grid gv">${priv.items.map((v) => voiceCard(v, { delBtn: v.mode !== 'design', extra: `<button class="btn sm ghost" data-act="st" style="margin-bottom:8px">↻ Refresh status</button>${v.failure_reason ? `<div class="alert err">${esc(v.failure_reason)}</div>` : ''}` })).join('')}</div>` : '<div class="card mini">No cloned or designed voices cached yet. Click "Refresh private list" to load them from HeyGen.</div>'}`;
+    ${priv.items.length ? `<div class="grid gv">${priv.items.map((v) => voiceCard(v, { delBtn: true, extra: `<button class="btn sm ghost" data-act="st" style="margin-bottom:8px">↻ Refresh status</button>${v.failure_reason ? `<div class="alert err">${esc(v.failure_reason)}</div>` : ''}` })).join('')}</div>` : '<div class="card mini">No cloned or designed voices cached yet. Click "Refresh private list" to load them from HeyGen.</div>'}`;
     $$('button[data-a]', c).forEach((b) => b.onclick = async () => {
       const p = profiles.find((x) => String(x.id) === b.dataset.id); try {
         if (b.dataset.a === 'use') return useInStudio({ voice_id: p.voice_id, name: p.voice_name || p.name, language: p.language });
