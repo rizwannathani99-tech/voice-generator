@@ -407,7 +407,7 @@ async function pickVoice() {
       draw();
     };
     initial(); let t;
-    $('#pq', bg).oninput = (e) => { clearTimeout(t); const q = e.target.value.trim(); if (!q) return initial(); t = setTimeout(async () => { try { const r = await get(`/voices?kind=all&q=${encodeURIComponent(q)}&pageSize=30`); items = r.items.map((v) => ({ v })); draw(); } catch (err) { list.innerHTML = `<div style="cursor:default" class="alert err">${esc(err.message)}</div>`; } }, 250); };
+    $('#pq', bg).oninput = (e) => { clearTimeout(t); const q = e.target.value.trim(); if (!q) return initial(); t = setTimeout(async () => { try { const r = await get(`/voices?kind=all&q=${encodeURIComponent(q)}&pageSize=30`); items = r.items.filter((v) => !v.status || v.status === 'ACTIVE').map((v) => ({ v })); draw(); } catch (err) { list.innerHTML = `<div style="cursor:default" class="alert err">${esc(err.message)}</div>`; } }, 250); };
     $('#pc', bg).onclick = () => done(null); bg.onclick = (e) => { if (e.target === bg) done(null); };
   });
 }
@@ -475,6 +475,11 @@ PAGE.dialogue = async (c) => {
     setBusy(true);
     try {
       setProg(2, 'Planning…');
+      for (let i = 0; i < blocks.length; i++) { // a voice that failed at HeyGen or was deleted can never speak: say so before generating
+        const v = await get(`/voices/lookup/${encodeURIComponent(blocks[i].voice.voice_id)}`).catch((e) => (/not in the local cache/.test(e.message) ? { gone: true } : null));
+        if (v && v.gone) { $('#dprog').style.display = 'none'; throw new Error(`Block ${i + 1}: the voice "${blocks[i].voice.name}" is no longer in your voices (it may have been deleted). Choose another narrator for this block.`); }
+        if (v && v.status === 'FAILED') { $('#dprog').style.display = 'none'; throw new Error(`Block ${i + 1}: the voice "${v.name}" failed when HeyGen created it, so it cannot speak. Choose another narrator for this block.`); }
+      }
       const p = await post('/jobs/plan-dialogue', { title: $('#dtitle').value || 'Multi-narrator story', blocks: blocks.map((b) => ({ voiceId: b.voice.voice_id, voiceName: b.voice.name, text: b.text })), pace, gap, language: S.settings.ttsLanguage });
       job = p.id;
       try { const { r, notes } = await run(p.id, p.total); show(r, notes); job = null; }
