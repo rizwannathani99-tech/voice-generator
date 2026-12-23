@@ -88,6 +88,12 @@ async function getVoice(key, id) {
   return j.data;
 }
 
+// Permanently deletes a voice owned by this account. A 404 means it is already gone, which is the result we want.
+async function deleteVoice(key, id) {
+  try { await request(key, 'DELETE', `/v3/models/audio/voices/${encodeURIComponent(id)}`); }
+  catch (e) { if (e.status !== 404) throw e; }
+}
+
 async function createInstantVoice(key, { name, language, base64, mediaType }) {
   const body = { mode: 'instant', name, audio: [{ type: 'base64', media_type: mediaType, data: base64 }] };
   if (language) body.language = language; // only when the owner explicitly provided one
@@ -130,4 +136,4 @@ async function download(url) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-module.exports = { HeyGenError, NotConnectedError, verifyKey, listAllVoices, getVoice, createInstantVoice, createDesignedVoice, tts, download, request };
+module.exports = { HeyGenError, NotConnectedError, verifyKey, listAllVoices, getVoice, deleteVoice, createInstantVoice, createDesignedVoice, tts, download, request };

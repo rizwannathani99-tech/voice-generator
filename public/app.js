@@ -205,22 +205,32 @@ async function saveProfile(v, makeDefault) {
   try { await post('/profiles', { name, voiceId: v.voice_id, voiceName: v.name, language: v.language, makeDefault }); S.profiles = await get('/profiles'); toast(`Profile "${name}" saved${makeDefault ? ' as default' : ''}`); }
   catch (e) { toast(e.message, true); }
 }
-function voiceCard(v, { extra = '', sel = false, defBtn = false } = {}) {
+function voiceCard(v, { extra = '', sel = false, defBtn = false, delBtn = false } = {}) {
   return html`<div class="card voice ${sel ? 'sel' : ''}" data-id="${v.voice_id}">
     <div class="row sp"><h3>${v.name || '(unnamed)'}</h3><span class="badge ${v.status || ''}">${v.status || '—'}</span></div>
     <div class="mini">${[v.language, v.gender, v.mode].filter(Boolean).join(' · ') || 'language unknown'}</div>
     ${v.tags && v.tags.length ? raw(`<div class="mini" style="margin-top:4px">${esc(v.tags.slice(0, 5).join(' · '))}</div>`) : ''}
     ${v.preview_url ? raw(`<audio controls preload="none" src="${esc(v.preview_url)}"></audio>`) : raw('<div class="mini" style="margin:12px 0">No preview available yet</div>')}
     ${raw(extra)}
-    <div class="row"><button class="btn sm" data-act="use">Use in Studio</button><button class="btn sm ghost" data-act="save">Save profile</button>${raw(defBtn ? '<button class="btn sm ghost" data-act="default">Save as default</button>' : '')}</div>
+    <div class="row"><button class="btn sm" data-act="use">Use in Studio</button><button class="btn sm ghost" data-act="save">Save profile</button>${raw(defBtn ? '<button class="btn sm ghost" data-act="default">Save as default</button>' : '')}${raw(delBtn ? '<button class="btn sm danger" data-act="del">Delete</button>' : '')}</div>
     <div class="mini" style="margin-top:8px">ID: ${v.voice_id}</div></div>`.s;
 }
-function bindCards(root, list) {
+async function deleteClone(v, btn, onDeleted) {
+  if (!sure(`Delete cloned voice "${v.name || v.voice_id}" permanently?\n\nIt is also deleted from your HeyGen account and cannot be undone.`)) return;
+  btn.disabled = true;
+  try { await del(`/voices/${encodeURIComponent(v.voice_id)}`); }
+  catch (e) { toast(e.message, true); btn.disabled = false; return; }
+  if (S.voice && S.voice.voice_id === v.voice_id) setVoice(null);
+  toast('Cloned voice deleted');
+  try { await onDeleted(); } catch (e) { toast(e.message, true); }
+}
+function bindCards(root, list, onDeleted) {
   $$('audio', root).forEach((a) => a.addEventListener('play', () => { if (currentAudio && currentAudio !== a) currentAudio.pause(); currentAudio = a; }));
   $$('.voice', root).forEach((el) => {
     const v = list.find((x) => x.voice_id === el.dataset.id); if (!v) return;
     const u = $('[data-act=use]', el), s = $('[data-act=save]', el), d = $('[data-act=default]', el);
     if (u) u.onclick = () => useInStudio(v); if (s) s.onclick = () => saveProfile(v, false); if (d) d.onclick = () => saveProfile(v, true);
+    const x = $('[data-act=del]', el); if (x) x.onclick = () => deleteClone(v, x, onDeleted);
   });
 }
 
@@ -619,7 +629,7 @@ PAGE.clone = async (c) => {
   const mark = (id, st) => { const li = $('#' + id); li.className = st; };
   async function loadMine() {
     const r = await get('/voices?kind=private&pageSize=100'); const l = r.items.filter((v) => v.mode !== 'design');
-    $('#mine').innerHTML = l.length ? `<div class="grid gv">${l.map((v) => voiceCard(v)).join('')}</div>` : '<div class="card mini">No cloned voices yet.</div>'; bindCards($('#mine'), l);
+    $('#mine').innerHTML = l.length ? `<div class="grid gv">${l.map((v) => voiceCard(v, { delBtn: true })).join('')}</div>` : '<div class="card mini">No cloned voices yet.</div>'; bindCards($('#mine'), l, loadMine);
   }
   $('#go').onclick = async () => {
     if (running) return; const msg = $('#cmsg'); msg.innerHTML = ''; const name = $('#cname').value.trim();
@@ -655,7 +665,7 @@ PAGE.voices = async (c) => {
     const [profiles, priv] = await Promise.all([get('/profiles'), get('/voices?kind=private&pageSize=100')]); S.profiles = profiles;
     c.innerHTML = head('My Voices', 'Saved profiles and your cloned / designed voices.') + `<h2>Saved voice profiles</h2><div class="card">${profiles.length ? `<div class="table-wrap"><table><tr><th>Name</th><th>Voice</th><th>Language</th><th></th></tr>${profiles.map((p) => `<tr><td><b>${esc(p.name)}</b> ${p.is_default ? '<span class="badge ACTIVE">default</span>' : ''}</td><td>${esc(p.voice_name || '')}<div class="mini">${esc(p.voice_id)}</div></td><td>${esc(p.language || '—')}</td><td><div class="row"><button class="btn sm" data-a="use" data-id="${p.id}">Use</button>${p.is_default ? '' : `<button class="btn sm ghost" data-a="def" data-id="${p.id}">Set default</button>`}<button class="btn sm ghost" data-a="ren" data-id="${p.id}">Rename</button><button class="btn sm danger" data-a="del" data-id="${p.id}">Delete</button></div></td></tr>`).join('')}</table></div>` : '<span class="mini">No saved profiles yet — use "Save profile" on any voice in the Voice Library or Voice Design.</span>'}</div>
     <div class="row sp"><h2>Cloned &amp; designed voices</h2><button class="btn ghost sm" id="rp">↻ Refresh private list</button></div><div id="pmsg"></div>
-    ${priv.items.length ? `<div class="grid gv">${priv.items.map((v) => voiceCard(v, { extra: `<button class="btn sm ghost" data-act="st" style="margin-bottom:8px">↻ Refresh status</button>${v.failure_reason ? `<div class="alert err">${esc(v.failure_reason)}</div>` : ''}` })).join('')}</div>` : '<div class="card mini">No cloned or designed voices cached yet. Click "Refresh private list" to load them from HeyGen.</div>'}`;
+    ${priv.items.length ? `<div class="grid gv">${priv.items.map((v) => voiceCard(v, { delBtn: v.mode !== 'design', extra: `<button class="btn sm ghost" data-act="st" style="margin-bottom:8px">↻ Refresh status</button>${v.failure_reason ? `<div class="alert err">${esc(v.failure_reason)}</div>` : ''}` })).join('')}</div>` : '<div class="card mini">No cloned or designed voices cached yet. Click "Refresh private list" to load them from HeyGen.</div>'}`;
     $$('button[data-a]', c).forEach((b) => b.onclick = async () => {
       const p = profiles.find((x) => String(x.id) === b.dataset.id); try {
         if (b.dataset.a === 'use') return useInStudio({ voice_id: p.voice_id, name: p.voice_name || p.name, language: p.language });
@@ -666,7 +676,7 @@ PAGE.voices = async (c) => {
       } catch (e) { toast(e.message, true); }
     });
     $('#rp').onclick = async (ev) => { ev.target.disabled = true; try { const r = await post('/voices/private/refresh'); toast(`Loaded ${r.count} private voices`); await draw(); } catch (e) { $('#pmsg').innerHTML = `<div class="alert err">${esc(e.message)}</div>`; ev.target.disabled = false; } };
-    bindCards(c, priv.items);
+    bindCards(c, priv.items, draw);
     $$('.voice', c).forEach((el) => { const b = $('[data-act=st]', el); if (b) b.onclick = async () => { b.disabled = true; try { await post(`/voices/${el.dataset.id}/status`); await draw(); } catch (e) { toast(e.message, true); b.disabled = false; } }; });
   }
   await draw();
